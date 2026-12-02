@@ -4,7 +4,7 @@
 # interrupted. mygo build links that version into the app and names the
 # packages after it; the committed mygo.json keeps "0.0.0-dev".
 #
-#   scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build
+#   scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)

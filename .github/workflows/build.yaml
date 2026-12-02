@@ -122,7 +122,7 @@ jobs:
           CC: ${{ github.workspace }}/scripts/zcc
           CGO_LDFLAGS: -L/usr/lib/x86_64-linux-gnu -Wl,--allow-shlib-undefined
         run: |
-          ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform linux/amd64
+          ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -platform linux/amd64
           mv build/linux-amd64/PKGBUILD build/linux-amd64/PKGBUILD-x86_64
       # Windows ships the single executable, without the NSIS installer:
       # it needs no files beside it, and libeuicc is linked in statically.
@@ -133,7 +133,7 @@ jobs:
           CC: ${{ github.workspace }}/scripts/zcc
           GOFLAGS: -tags=mygo_nowebview
         run: |
-          ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform windows/amd64 -skip-installer
+          ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -platform windows/amd64 -skip-installer
           mv build/windows-amd64/EasyLPAC.exe "build/windows-amd64/easylpac-$EASYLPAC_VERSION-windows-amd64.exe"
       - name: Collect licenses and source
         run: ./scripts/collect-licenses.sh dist
@@ -189,7 +189,7 @@ jobs:
           CC: ${{ github.workspace }}/scripts/zcc
           CGO_LDFLAGS: -L/usr/lib/aarch64-linux-gnu -Wl,--allow-shlib-undefined
         run: |
-          ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform linux/arm64
+          ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -platform linux/arm64
           mv build/linux-arm64/PKGBUILD build/linux-arm64/PKGBUILD-aarch64
       - uses: actions/upload-artifact@v7
         with:
@@ -224,7 +224,7 @@ jobs:
       - name: Build macOS (arm64, amd64)
         env:
           CC: ${{ github.workspace }}/scripts/zcc
-        run: ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform darwin/arm64,darwin/amd64
+        run: ./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -platform darwin/arm64,darwin/amd64
       - uses: actions/upload-artifact@v7
         with:
           name: easylpac-${{ env.EASYLPAC_VERSION }}-macos

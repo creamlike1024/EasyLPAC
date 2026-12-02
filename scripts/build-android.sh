@@ -40,4 +40,4 @@ if [ ! -f third_party/libeuicc/android-arm64/libeuicc.a ]; then
 	./scripts/build-libeuicc.sh android/arm64
 fi
 EASYLPAC_ANDROID=1 \
-	./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform android/arm64 "$@"
+	./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -platform android/arm64 "$@"

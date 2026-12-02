@@ -30,4 +30,4 @@ export CC="$ROOT/scripts/zcc"
 # WebView2 out (the tag does nothing on other platforms).
 # The version comes from git (scripts/version.sh), not from mygo.json.
 GOFLAGS="${GOFLAGS:+$GOFLAGS }-tags=mygo_nowebview" CGO_ENABLED=1 \
-	./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build "$@"
+	./scripts/with-version.sh go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build "$@"
