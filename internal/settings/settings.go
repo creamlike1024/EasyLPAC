@@ -1,6 +1,7 @@
-// Package settings holds the application's settings for one run. They
-// live in memory only: EasyLPAC writes no configuration file, and every
-// launch starts from Default, with no device chosen.
+// Package settings holds the application's settings. A launch starts
+// from Default with what the settings file kept (Load) laid over it, and
+// with no device chosen: the device each backend last used is
+// Backend.Remembered, which the app chooses again only when it finds it.
 package settings
 
 import "EasyLPAC/internal/transport"
@@ -52,6 +53,10 @@ type Backend struct {
 	RefreshOnSwitch bool
 	// InitCommands are sent before the capability probes (at).
 	InitCommands []string
+	// Remembered is the device the user last chose, kept across
+	// launches: the device's transport.Device.StableID. It is not a
+	// choice: Reader and Port are.
+	Remembered string
 }
 
 // AT modes (Backend.ATMode), as transport names them.
@@ -70,7 +75,19 @@ type Config struct {
 	DebugHTTP  bool
 	// HideIdentifiers obscures EIDs and ICCIDs in the UI and the log.
 	HideIdentifiers bool
+	// Theme is the appearance: ThemeSystem, ThemeLight or ThemeDark.
+	Theme string
 }
+
+// Themes (Config.Theme).
+const (
+	ThemeSystem = "system"
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+)
+
+// BaudRates are the AT baud rates to choose from.
+var BaudRates = []int{9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600}
 
 // Default returns the settings a launch starts with: PC/SC, no device
 // chosen, the standard ISD-R AID, notifications sent automatically.
@@ -84,5 +101,6 @@ func Default() *Config {
 			BackendAT:   {Baud: DefaultATBaud, Timeout: DefaultATTimeout},
 		},
 		AutoNotify: true,
+		Theme:      ThemeSystem,
 	}
 }

@@ -124,6 +124,10 @@ type App struct {
 	notices  []Notice
 	dispatch func(func())
 	level    *slog.LevelVar
+	persist  func(*settings.Config) error
+	// restored are the backends whose remembered device was looked for:
+	// once, at their first discovery.
+	restored map[string]bool
 	// Seams for tests.
 	newService func(cfg *settings.Config, onStage func(string)) (lpa.Service, error)
 	discover   func(ctx context.Context, backend string) ([]transport.Device, error)
@@ -143,6 +147,9 @@ type Options struct {
 	// discovery (tests, demo builds).
 	NewService func(cfg *settings.Config, onStage func(string)) (lpa.Service, error)
 	Discover   func(ctx context.Context, backend string) ([]transport.Device, error)
+	// Persist keeps the settings for the next launches, called on the UI
+	// thread as they change. Nil keeps nothing (tests, demo builds).
+	Persist func(cfg *settings.Config) error
 }
 
 // New creates the application state.
@@ -160,6 +167,8 @@ func New(o Options) *App {
 		dispatch: o.Dispatch,
 		level:    level,
 		discover: DiscoverDevices,
+		persist:  o.Persist,
+		restored: map[string]bool{},
 	}
 	if a.dispatch == nil {
 		a.dispatch = func(fn func()) { fn() }
@@ -293,6 +302,7 @@ func (a *App) RefreshDevices() {
 				a.Logger.Info("devices", "backend", backend, "count", len(devices))
 			}
 			a.Devices = devices
+			a.restoreDevice(backend)
 			a.syncDevice()
 		})
 	}()
@@ -307,6 +317,40 @@ func (a *App) syncDevice() {
 		a.Logger.Info("reader removed", "reader", cur)
 		a.clearCard()
 	}
+}
+
+// restoreDevice chooses the device the backend last used, at its first
+// discovery, when it is there and nothing is chosen yet. It reads no card:
+// that is the user's to ask for. A device not found, or found more than
+// once (two USB readers of a model), leaves the choice to the user, and
+// the remembered one as it is until they make it.
+func (a *App) restoreDevice(backend string) {
+	if a.restored[backend] {
+		return
+	}
+	a.restored[backend] = true
+	b := a.Settings.Backends[backend]
+	if b.Remembered == "" || a.CurrentDevice() != "" {
+		return
+	}
+	var found []transport.Device
+	for _, d := range a.Devices {
+		if d.StableID() == b.Remembered {
+			found = append(found, d)
+		}
+	}
+	if len(found) != 1 {
+		a.Logger.Info("remembered device not chosen", "backend", backend, "found", len(found))
+		return
+	}
+	switch backend {
+	case settings.BackendPCSC, settings.BackendCCID:
+		b.Reader = found[0].ID
+	case settings.BackendAT:
+		b.Port = found[0].ID
+	}
+	a.Settings.Backends[backend] = b
+	a.Logger.Info("remembered device chosen", "backend", backend, "device", found[0].Label)
 }
 
 // DevicePresent reports whether the selected device was discovered.
@@ -331,12 +375,14 @@ func (a *App) SelectBackend(backend string) {
 	if _, ok := a.Settings.Backends[backend]; !ok {
 		a.Settings.Backends[backend] = settings.Backend{}
 	}
+	a.save()
 	a.Devices = nil
 	a.clearCard()
 	a.RefreshDevices()
 }
 
-// SelectDevice selects a device of the current backend and loads it.
+// SelectDevice selects a device of the current backend, remembers it for
+// the next launches, and loads it.
 func (a *App) SelectDevice(id string) {
 	if id == a.CurrentDevice() {
 		return
@@ -354,18 +400,28 @@ func (a *App) SelectDevice(id string) {
 			b.Timeout = settings.DefaultATTimeout
 		}
 	}
+	if id != "" {
+		b.Remembered = id // a port typed in, not in the list
+		for _, d := range a.Devices {
+			if d.ID == id {
+				b.Remembered = d.StableID()
+			}
+		}
+	}
 	a.Settings.Backends[a.Settings.Backend] = b
+	a.save()
 	a.clearCard()
 	if id != "" {
 		_ = a.Refresh()
 	}
 }
 
-// UpdateSettings applies a change to the settings (of this run only).
+// UpdateSettings applies a change to the settings and keeps them.
 // Changes that affect how the card is reached clear the loaded data.
 func (a *App) UpdateSettings(fn func(cfg *settings.Config)) {
 	before := *a.Settings
 	fn(a.Settings)
+	a.save()
 	if before.AID != a.Settings.AID {
 		a.clearCard()
 	}
@@ -375,6 +431,17 @@ func (a *App) UpdateSettings(fn func(cfg *settings.Config)) {
 		if a.Settings.DebugAPDU || a.Settings.DebugHTTP {
 			a.Log.SetRaw()
 		}
+	}
+}
+
+// save keeps the settings for the next launches. A failure is logged: the
+// change still holds for this run.
+func (a *App) save() {
+	if a.persist == nil {
+		return
+	}
+	if err := a.persist(a.Settings); err != nil {
+		a.Logger.Warn("settings not saved", "err", err)
 	}
 }
 

@@ -26,7 +26,14 @@ var aidPresets = []struct {
 	{func() string { return "Xesim" }, settings.AIDXesim},
 }
 
-var baudRates = []string{"9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"}
+// baudRates are settings.BaudRates, as the select shows them.
+var baudRates = func() []string {
+	var rates []string
+	for _, n := range settings.BaudRates {
+		rates = append(rates, strconv.Itoa(n))
+	}
+	return rates
+}()
 
 func (g *gui) settingsPage(c *ui.Context) {
 	cfg := g.app.Settings
@@ -65,7 +72,7 @@ func (g *gui) settingsPage(c *ui.Context) {
 
 	sectionTitle(c, locales.SettingsAppearance())
 	card(c, func() {
-		themeSettings(c)
+		g.themeSettings(c)
 		ui.Divider(c)
 		g.languageSettings(c)
 	})
@@ -169,7 +176,12 @@ func (g *gui) atSettings(c *ui.Context, busy bool) {
 		ports = append(ports, d.ID)
 	}
 	if g.atPort == "" {
+		// The port chosen, or else the one last used, not found at
+		// launch: ready to use again, not used.
 		g.atPort = b.Port
+		if g.atPort == "" {
+			g.atPort = b.Remembered
+		}
 	}
 	ui.Field(c, locales.SettingsSerialPort(), func() {
 		ui.Row(c).Gap(8).Children(func() {
@@ -355,13 +367,15 @@ func (g *gui) aidSettings(c *ui.Context, busy bool) {
 	ui.Text(c, locales.SettingsAidHint()).FontSize(12).TextColor(t.TextMuted)
 }
 
-// themeSettings picks the appearance. MyGo keeps it until the app quits:
-// each launch follows the system again.
-func themeSettings(c *ui.Context) {
+// themeSettings picks the appearance, which the settings keep: MyGo
+// doesn't.
+func (g *gui) themeSettings(c *ui.Context) {
 	choice := slices.Index(themeSources, mygo.Theme.Source())
 	ui.Field(c, locales.SettingsTheme(), func() {
 		if ui.Segmented(c, &choice, locales.SettingsThemeSystem(), locales.SettingsThemeLight(), locales.SettingsThemeDark()).AlignSelf(ui.Start).Changed() {
-			mygo.Theme.SetSource(themeSources[choice])
+			src := themeSources[choice]
+			mygo.Theme.SetSource(src)
+			g.app.UpdateSettings(func(s *settings.Config) { s.Theme = string(src) })
 		}
 	})
 }
