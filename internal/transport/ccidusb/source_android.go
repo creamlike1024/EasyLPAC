@@ -39,7 +39,11 @@ func (androidSource) List(ctx context.Context) ([]Reader, error) {
 		if name == "" {
 			name = "USB reader"
 		}
-		readers = append(readers, Reader{ID: r.Name, Label: fmt.Sprintf("%s (%04x:%04x)", name, r.VendorID, r.ProductID)})
+		readers = append(readers, Reader{
+			ID:     r.Name,
+			Label:  fmt.Sprintf("%s (%04x:%04x)", name, r.VendorID, r.ProductID),
+			Stable: StableID(r.VendorID, r.ProductID),
+		})
 	}
 	return readers, nil
 }

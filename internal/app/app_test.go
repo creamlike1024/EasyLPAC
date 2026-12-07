@@ -395,3 +395,96 @@ func TestRawDataObscuredOnceRead(t *testing.T) {
 		t.Fatalf("shown in full, raw data changed:\n%s", buf.String())
 	}
 }
+
+// rememberHarness is a harness with nothing chosen, whose PC/SC backend
+// remembers remembered and discovers devices.
+func rememberHarness(t *testing.T, remembered string, devices []transport.Device) (*harness, *[]settings.Config) {
+	t.Helper()
+	h := newHarness(t, &fakeCard{})
+	h.a.Settings.Backends[settings.BackendPCSC] = settings.Backend{Remembered: remembered}
+	h.a.discover = func(context.Context, string) ([]transport.Device, error) { return devices, nil }
+	var saved []settings.Config
+	h.a.persist = func(c *settings.Config) error {
+		saved = append(saved, *c)
+		return nil
+	}
+	return h, &saved
+}
+
+func (h *harness) discoverNow() {
+	h.a.RefreshDevices()
+	(<-h.q)()
+}
+
+// The remembered device is chosen again once found, and no card is read.
+func TestRememberedDeviceChosenNotRead(t *testing.T) {
+	h, saved := rememberHarness(t, "Reader B", []transport.Device{{ID: "Reader A", Label: "Reader A"}, {ID: "Reader B", Label: "Reader B"}})
+	h.discoverNow()
+	if h.a.CurrentDevice() != "Reader B" || h.a.Busy() || h.a.Loaded || len(*saved) != 0 {
+		t.Fatalf("current %q busy %v loaded %v saved %d", h.a.CurrentDevice(), h.a.Busy(), h.a.Loaded, len(*saved))
+	}
+}
+
+// A remembered device not found leaves nothing chosen, and stays
+// remembered until the user chooses another; only the first discovery
+// looks for it.
+func TestRememberedDeviceMissing(t *testing.T) {
+	devices := []transport.Device{{ID: "Reader A", Label: "Reader A"}}
+	h, saved := rememberHarness(t, "Reader B", devices)
+	h.discoverNow()
+	if h.a.CurrentDevice() != "" || h.a.Settings.Backends[settings.BackendPCSC].Remembered != "Reader B" || len(*saved) != 0 {
+		t.Fatalf("current %q settings %+v", h.a.CurrentDevice(), h.a.Settings.Backends[settings.BackendPCSC])
+	}
+	h.a.discover = func(context.Context, string) ([]transport.Device, error) {
+		return append(devices, transport.Device{ID: "Reader B", Label: "Reader B"}), nil
+	}
+	h.discoverNow()
+	if h.a.CurrentDevice() != "" {
+		t.Fatal("a later discovery chose the remembered device")
+	}
+	h.a.SelectDevice("Reader A")
+	h.wait(t)
+	if len(*saved) != 1 || (*saved)[0].Backends[settings.BackendPCSC].Remembered != "Reader A" {
+		t.Fatalf("saved %+v", *saved)
+	}
+}
+
+// USB readers are remembered by their stable IDs; two of a model leave the
+// choice to the user.
+func TestRememberedByStableID(t *testing.T) {
+	one := transport.Device{ID: "/dev/bus/usb/001/007", Label: "ACR38U", Stable: "usb:072f:9000"}
+	h, saved := rememberHarness(t, "", []transport.Device{one})
+	h.discoverNow()
+	h.a.SelectDevice(one.ID)
+	h.wait(t)
+	if len(*saved) != 1 || (*saved)[0].Backends[settings.BackendPCSC].Remembered != "usb:072f:9000" {
+		t.Fatalf("saved %+v", *saved)
+	}
+
+	moved := one
+	moved.ID = "/dev/bus/usb/001/009"
+	h, _ = rememberHarness(t, "usb:072f:9000", []transport.Device{moved})
+	h.discoverNow()
+	if h.a.CurrentDevice() != moved.ID {
+		t.Fatalf("current %q", h.a.CurrentDevice())
+	}
+
+	twin := moved
+	twin.ID = "/dev/bus/usb/001/010"
+	h, _ = rememberHarness(t, "usb:072f:9000", []transport.Device{moved, twin})
+	h.discoverNow()
+	if h.a.CurrentDevice() != "" {
+		t.Fatalf("current %q", h.a.CurrentDevice())
+	}
+}
+
+// Changes are kept as they are made.
+func TestSettingsPersistedOnChange(t *testing.T) {
+	h, saved := rememberHarness(t, "", nil)
+	h.a.UpdateSettings(func(c *settings.Config) { c.HideIdentifiers = true })
+	h.a.SelectBackend(settings.BackendAT)
+	(<-h.q)() // its discovery
+	if len(*saved) != 2 || !(*saved)[0].HideIdentifiers || (*saved)[1].Backend != settings.BackendAT {
+		t.Fatalf("saved %+v", *saved)
+	}
+}

@@ -22,6 +22,15 @@ import (
 type Reader struct {
 	ID    string // for Source.Open, as the device file; not durable
 	Label string
+	// Stable is durable, if not unique: the USB vendor and product IDs,
+	// as StableID formats them.
+	Stable string
+}
+
+// StableID names a USB reader by its vendor and product IDs, which, unlike
+// its device file, stay as it is plugged in again.
+func StableID(vendor, product int) string {
+	return fmt.Sprintf("usb:%04x:%04x", vendor, product)
 }
 
 // Source finds and opens CCID readers.
@@ -65,7 +74,7 @@ func (b *Backend) Discover(ctx context.Context) ([]transport.Device, error) {
 	}
 	devices := make([]transport.Device, 0, len(readers))
 	for _, r := range readers {
-		devices = append(devices, transport.Device{ID: r.ID, Label: r.Label})
+		devices = append(devices, transport.Device{ID: r.ID, Label: r.Label, Stable: r.Stable})
 	}
 	return devices, nil
 }

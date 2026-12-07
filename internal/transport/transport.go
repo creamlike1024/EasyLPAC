@@ -39,6 +39,19 @@ type Device struct {
 	ID string
 	// Label is the display name.
 	Label string
+	// Stable names the device across launches where ID doesn't, as a USB
+	// device file changes as the device is plugged in again. Empty: ID
+	// does.
+	Stable string
+}
+
+// StableID names the device across launches: what the settings keep of
+// the device the user chose.
+func (d Device) StableID() string {
+	if d.Stable != "" {
+		return d.Stable
+	}
+	return d.ID
 }
 
 // DeviceConfig is the explicit per-backend configuration.
